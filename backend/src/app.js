@@ -9,6 +9,7 @@ import marketRoutes from './routes/marketRoutes.js';
 import ordersRoutes from './routes/ordersRoutes.js';
 import backtestRoutes from './routes/backtestRoutes.js';
 import autoTradingRoutes from './routes/autoTradingRoutes.js';
+import krEtfRoutes from './routes/krEtfRoutes.js';
 import krRankRoutes from './routes/krRankRoutes.js';
 import usRankRoutes from './routes/usRankRoutes.js';
 
@@ -32,6 +33,7 @@ export function createApp() {
   app.use('/api/orders', ordersRoutes);
   app.use('/api/backtests', backtestRoutes);
   app.use('/api/auto-trading', autoTradingRoutes);
+  app.use('/api/kr-etf', krEtfRoutes);
   app.use('/api/kr-rank', krRankRoutes);
   app.use('/api/us-rank', usRankRoutes);
 

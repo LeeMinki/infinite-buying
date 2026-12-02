@@ -33,15 +33,16 @@ KIS/        KIS Open API 공식 엑셀 문서 (REST 구현의 1차 기준)
 - `infra/operations/ensure-oci-a1-region-envs.sh`, `try-create-oci-a1-all-regions.sh`, `try-create-oci-a1.sh`는 A1 capacity 확보용 재시도 스크립트였으며 현재는 비활성 보존 파일이다.
 - OCI resource env, Telegram token, API key, retry env 같은 실행 값은 git에 커밋하지 않는다.
 
-## 자동매매 전략 3종 (서로 독립)
+## 자동매매 전략
 
 | 전략 | 식별자 | 테이블 접두사 | 엔진/서비스 |
 | --- | --- | --- | --- |
 | 라오어 무한매수법 | `LAOR_INFINITE_V2` | `auto_trading_*` | `autoTradingStrategyEngine.js` / `autoTradingService.js` |
 | 한국 국장 상승률 랭킹 | `KR_RANK_MOMENTUM` | `kr_rank_*` | `krRankStrategyEngine.js` / `krRankService.js` |
 | 미국장 상승률 랭킹 | `US_RANK_MOMENTUM` | `us_rank_*` | `usRankStrategyEngine.js` / `usRankService.js` |
+| 국내 지수 ETF | `/api/kr-etf` | `kr_etf_*` | `krEtfComparison.js` / `krEtfService.js` |
 
-각 전략은 라우트·프론트 패널·스케줄러 타이머가 분리되어 있고, 실주문 실행 설정과 KIS 연동만 공유한다. 스케줄러 주기: 라오어 10분, 한국·미국 랭킹 30초.
+각 전략은 별도 라우트·프론트 패널·스케줄러 타이머를 사용한다. 라오어는 10분, 한국·미국 랭킹은 30초, 국내 ETF는 장중 1분마다 평가한다. 사용자가 국내 ETF를 켜면 같은 사용자의 기존 국내 랭킹 신규 실매수를 보류한다.
 
 ## 명령
 

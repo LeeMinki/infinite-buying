@@ -21,6 +21,7 @@ import { LoadMoreFooter } from '../components/LoadMoreFooter.jsx';
 import { StockSearchField } from '../components/StockSearchField.jsx';
 import { StrategyPeriodReturns } from '../components/StrategyPeriodReturns.jsx';
 import { usePagedList } from '../hooks/usePagedList.js';
+import { KrEtfPanel } from './KrEtfPanel.jsx';
 import { KrRankAutoTradingPanel } from './KrRankAutoTradingPanel.jsx';
 import { UsRankAutoTradingPanel } from './UsRankAutoTradingPanel.jsx';
 
@@ -258,6 +259,10 @@ export function AutoTradingPage({ onBack, initialStrategy }) {
       </section>
 
       <nav className="strategy-type-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'etf'}
+          className={`strategy-type-tab ${tab === 'etf' ? 'active' : ''}`} onClick={() => setTab('etf')}>
+          국내 지수 ETF
+        </button>
         <button
           type="button"
           role="tab"
@@ -287,6 +292,7 @@ export function AutoTradingPage({ onBack, initialStrategy }) {
         </button>
       </nav>
 
+      {tab === 'etf' && <KrEtfPanel />}
       {tab === 'kr-rank' && (
         <KrRankAutoTradingPanel
           liveOrderEnabled={settings?.liveOrderEnabled}

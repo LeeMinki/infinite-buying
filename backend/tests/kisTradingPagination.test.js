@@ -83,6 +83,14 @@ test('성공 코드가 빠진 빈 잔고 응답은 보유량 0으로 인정하�
   });
 });
 
+test('국내 미체결 목록에 식별할 수 없는 주문이 있으면 종목별 조회도 실패한다', async () => {
+  for (const row of [{ pdno: '', odno: '7' }, { pdno: '123456', odno: '' }]) {
+    await mockFetch(async () => response({ rt_cd: '0', output: [row] }), async () => {
+      await assert.rejects(new KisTradingService(1).getDomesticOpenOrders(makeContext(), '005930'), /종목 또는 주문번호/);
+    });
+  }
+});
+
 test('같은 종목의 첫 행이 0주여도 나머지 잔고 행의 보유 수량과 손실을 보존한다', async () => {
   await mockFetch(async () => response({ rt_cd: '0', output1: [
     { pdno: '005930', hldg_qty: '0', pchs_avg_pric: '0', evlu_pfls_amt: '0' },

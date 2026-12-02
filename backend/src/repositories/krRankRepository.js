@@ -463,6 +463,27 @@ export function createOrder(userId, input) {
   return getOrder(userId, result.lastInsertRowid);
 }
 
+export function etfPlanEnabled(userId) {
+  return Boolean(getDb().prepare('SELECT 1 FROM kr_etf_plans WHERE user_id=? AND enabled=1').get(userId));
+}
+
+// FAIL은 목표가 매도 미실행을 뜻한다. KIS가 CANCELED를 보고한 것으로 쓰지 않는다.
+export function closeUnfilledTarget(userId, order, evidence) {
+  const reason = '과거 목표가 매도 미체결 종료. 주문 이력·미체결·매도가능수량을 대조했습니다.';
+  const result = getDb().prepare(`
+    UPDATE kr_rank_orders SET status = 'FAILED', remaining_quantity = 0, error_message = ?,
+      inactive_evidence = ?, updated_at = datetime('now')
+    WHERE user_id = ? AND strategy_id = ? AND id = ? AND entry_id = ? AND kis_order_no = ?
+      AND live_order_enabled = 1 AND side = 'SELL' AND sell_reason = 'TARGET'
+      AND status = 'UNKNOWN' AND COALESCE(filled_quantity, 0) = 0
+      AND COALESCE(average_filled_price, 0) = 0 AND filled_at IS NULL AND inactive_evidence IS NULL
+      AND NOT EXISTS (SELECT 1 FROM kr_rank_orders other WHERE other.entry_id = kr_rank_orders.entry_id
+        AND other.side = 'SELL' AND other.id <> kr_rank_orders.id
+        AND (other.status NOT IN ('CANCELED','REJECTED','FAILED') OR COALESCE(other.filled_quantity,0) > 0))
+  `).run(reason, JSON.stringify(evidence), userId, order.strategyId, order.id, order.entryId, order.kisOrderNo);
+  return result.changes === 1;
+}
+
 export function updateOrder(userId, id, input) {
   getDb().prepare(`
     UPDATE kr_rank_orders
@@ -476,7 +497,7 @@ export function updateOrder(userId, id, input) {
           ELSE filled_at
         END,
         updated_at = datetime('now')
-    WHERE user_id = ? AND id = ?
+    WHERE user_id = ? AND id = ? AND inactive_evidence IS NULL
   `).run(
     input.status,
     input.kisOrderNo || null,

@@ -134,8 +134,15 @@ function withMockedFetch(state, run) {
         }
       });
     }
+    if (text.includes('inquire-asking-price-exp-ccn') && state.onOrderbook) {
+      state.onOrderbook();
+      return json({ rt_cd: '0', output1: {} });
+    }
     if (text.includes('/uapi/domestic-stock/v1/trading/inquire-psbl-order')) {
       return json({ rt_cd: '0', output: { nrcvb_buy_amt: String(state.cash ?? 158_105), nrcvb_buy_qty: '999' } });
+    }
+    if (text.includes('/uapi/domestic-stock/v1/trading/inquire-psbl-sell')) {
+      return json({ rt_cd: '0', output: state.sellable });
     }
     if (text.includes('/uapi/domestic-stock/v1/trading/inquire-psbl-rvsecncl')) {
       if (state.openOrdersError) {
@@ -1166,7 +1173,7 @@ test('한국 랭킹: 미체결 목록의 현재 TARGET만 제외한 뒤 정상 �
     }],
     openOrders: [{
       pdno: '005931', odno: 'TARGET-SAFE-REPLACE', orgn_odno: 'TARGET-SAFE-ORIGINAL',
-      ord_qty: '10', tot_ccld_qty: '0', nccs_qty: '10', sll_buy_dvsn_cd: '01'
+      ord_qty: '10', tot_ccld_qty: '0', nccs_qty: '10', psbl_qty: '10', sll_buy_dvsn_cd: '01'
     }],
     openOrdersAfterCancel: [],
     historyAfterCancel: [
@@ -1250,7 +1257,7 @@ test('한국 랭킹: TARGET 외 다른 미체결 주문이 있으면 TARGET을 �
     openOrders: [
       {
         pdno: '005932', odno: 'TARGET-WITH-OTHER', orgn_odno: 'TARGET-WITH-OTHER-ORIGINAL',
-        ord_qty: '10', tot_ccld_qty: '0', nccs_qty: '10', sll_buy_dvsn_cd: '01'
+        ord_qty: '10', tot_ccld_qty: '0', nccs_qty: '10', psbl_qty: '10', sll_buy_dvsn_cd: '01'
       },
       {
         // 동일 조직번호는 주문 identity가 아니다. TARGET과 같아도 별도 주문으로 남아야 한다.
@@ -2532,7 +2539,7 @@ test('한국 랭킹: TARGET 취소 요청이 거부되거나 원주문이 계속
   const state = {
     prices: { '055550': 56_000 },
     holdings: [{ pdno: '055550', hldg_qty: '10', pchs_avg_pric: '60000', prpr: '56000' }],
-    openOrders: [activeRow],
+    openOrders: [{ ...activeRow, psbl_qty: '10' }],
     openOrdersAfterCancel: [activeRow],
     historyAfterCancel: [
       activeRow,
@@ -2996,6 +3003,34 @@ test('한국 랭킹: 신규 live BUY 전 동일 종목 기존 잔고가 있으�
   }
 });
 
+test('한국 랭킹: 실매수 직전 호가 조회 중 ETF 운용이 시작되면 주문 전송을 중단한다', async () => {
+  const strategy = createRunningStrategy();
+  seedStableObservations(strategy, '2026-06-09');
+  autoTradingRepo.updateLiveOrderSetting(user.id, true);
+  const state = {
+    cash: 1_000_000, prices: { '018260': 286_500, '005930': 70_000 },
+    onOrderbook() {
+      if (repo.listOrders(user.id, { strategyId: strategy.id }).some(o => o.status === 'REQUESTED')) {
+        db.prepare("INSERT OR IGNORE INTO kr_etf_plans(user_id,enabled,budget,account_hash) VALUES (?,1,100000,'test')").run(user.id);
+      }
+    }
+  };
+  try {
+    await withMockedFetch(state, async () => {
+      await withMockedDate('2026-06-09T00:10:00Z', () => service.evaluateStrategy(user.id, strategy.id, { scheduled: true }));
+      await withMockedDate('2026-06-09T00:10:30Z', async () => {
+        const result = await service.evaluateStrategy(user.id, strategy.id, { scheduled: true });
+        assert.equal(result.order.status, 'REJECTED');
+        assert.match(result.order.errorMessage, /랭킹 신규 매수/);
+      });
+    });
+    assert.equal(state.orderCalls || 0, 0);
+  } finally {
+    db.prepare('DELETE FROM kr_etf_plans WHERE user_id=?').run(user.id);
+    autoTradingRepo.updateLiveOrderSetting(user.id, false);
+  }
+});
+
 test('한국 랭킹: ACCEPTED BUY 체결 증거 없이 보이는 기존 잔고를 전략 포지션으로 채택하지 않는다', async () => {
   const strategy = createRunningStrategy();
   const entry = repo.createEntry(user.id, {
@@ -3427,4 +3462,54 @@ test('한국 랭킹: 사전 관찰 중 발생한 스케줄러 예외도 판단 �
     repo.stopStrategy(user.id, strategy.id);
     for (const s of running) db.prepare("UPDATE kr_rank_strategies SET status = 'RUNNING' WHERE id = ?").run(s.id);
   }
+});
+
+test('지난 거래일 매도취소* 이력과 매도가능 전량을 확인한 후에만 기존 목표가를 종결한다', async () => {
+  const strategy = createRunningStrategy();
+  const symbol = '005930';
+  const entry = repo.createEntry(user.id, { strategyId: strategy.id, tradeDate: '2026-09-14',
+    entryWindow: 'MORNING', status: 'BOUGHT', selectedSymbol: symbol, bought: true });
+  repo.setHolding(user.id, strategy.id, { symbol, symbolName: symbol, entryWindow: 'MORNING' });
+  const buy = createLiveFilledBuy(strategy, { symbol, entryId: entry.id, averageFilledPrice: 10000 });
+  const target = repo.createOrder(user.id, { strategyId: strategy.id, entryId: entry.id,
+    symbol, side: 'SELL', entryWindow: 'MORNING', sellReason: 'TARGET', quantity: 10,
+    orderPrice: 10200, estimatedAmount: 102000, kisOrderNo: 'OLD-TARGET', status: 'UNKNOWN',
+    idempotencyKey: 'test-inactive-target', decisionReason: '목표가', liveOrderEnabled: true });
+  db.prepare("UPDATE kr_rank_orders SET created_at = '2026-09-14 00:12:00' WHERE id IN (?, ?)").run(buy.id, target.id);
+  const raw = { ord_dt: '20260914', pdno: symbol, sll_buy_dvsn_cd: '01', ord_dvsn_cd: '00',
+    ord_qty: '10', tot_ccld_qty: '0', rjct_qty: '0', rmn_qty: '0', cncl_yn: '', cncl_cfrm_qty: '0', rsvn_ord_end_dt: '' };
+  const state = {
+    prices: { [symbol]: 7400 }, holdings: [{ pdno: symbol, hldg_qty: '10', pchs_avg_pric: '10000' }],
+    history: [{ ...raw, odno: buy.kisOrderNo, sll_buy_dvsn_cd: '02', tot_ccld_qty: '10', avg_prvs: '10000' },
+      { ...raw, odno: 'OLD-TARGET' },
+      { ...raw, odno: 'OLD-CANCEL', orgn_odno: 'OLD-TARGET', sll_buy_dvsn_cd_name: '매도취소*' }],
+    openOrders: [], sellable: { pdno: symbol, cblc_qty: '10', ord_psbl_qty: '9' }
+  };
+  autoTradingRepo.updateLiveOrderSetting(user.id, true);
+  try {
+    await withMockedFetch(state, async () => {
+      const evaluate = () => service.evaluateStrategy(user.id, strategy.id);
+      await withMockedDate('2026-09-14T00:20:00Z', async () => {
+        await evaluate();
+        assert.equal(state.cancelCalls || 0, 0);
+        assert.equal(state.orderCalls || 0, 0);
+      });
+      await withMockedDate('2026-12-02T00:20:00Z', async () => {
+        await evaluate();
+        assert.equal(repo.getOrder(user.id, target.id).status, 'UNKNOWN');
+        assert.equal(state.orderCalls || 0, 0);
+        state.sellable.ord_psbl_qty = '10';
+        const result = await evaluate();
+        assert.equal(result.order.sellReason, 'STOP_LOSS');
+        assert.equal(result.order.quantity, 10);
+        assert.equal(result.order.status, 'ACCEPTED');
+        await evaluate();
+        assert.equal(state.orderCalls, 1);
+        assert.equal(state.cancelCalls || 0, 0);
+        const old = repo.updateOrder(user.id, target.id, { status: 'UNKNOWN' });
+        assert.equal(old.status, 'FAILED');
+        assert.match(old.errorMessage, /미체결 종료/);
+      });
+    });
+  } finally { autoTradingRepo.updateLiveOrderSetting(user.id, false); }
 });
