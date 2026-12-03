@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { compareKrEtfs, getKrEtfPlan, setKrEtfPlan } from '../api/client.js';
 
 const ruleNames = {
-  hold: 'KODEX 200TR 보유',
   trend: '200일 추세',
   rotation: '월간 상대강도',
   weeklyMomentum: '주간 모멘텀',
@@ -17,9 +16,9 @@ const pct = (value) => (100 * value).toFixed(2) + '%';
 export function KrEtfPanel() {
   const [plan, setPlan] = useState(null);
   const [budget, setBudget] = useState('100000');
-  const [rule, setRule] = useState('coreTrend');
-  const [from, setFrom] = useState('2023-01-01');
   const [to, setTo] = useState(() => new Date(Date.now() + 9 * 3600000 - 86400000).toISOString().slice(0, 10));
+  const [rule, setRule] = useState('');
+  const [from, setFrom] = useState(() => to.slice(0, 4) + '-01-01');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,7 +28,7 @@ export function KrEtfPanel() {
       .then((data) => {
         if (active) {
           setPlan(data);
-          setRule(data.rule);
+          setRule(data.rule === 'coreTrend' && !data.enabled ? '' : data.rule || '');
           setBudget(String(data.budget));
         }
       })
@@ -54,7 +53,9 @@ export function KrEtfPanel() {
   return (
     <section className="panel section">
       <h3>국내 지수 ETF</h3>
-      <p>KODEX 200TR의 투자 비중을 조절합니다. 거래비용을 반영한 수익률과 체결 사이의 공백을 함께 비교하세요.</p>
+      <p>
+        KODEX 200TR의 투자 비중을 조절합니다. 거래비용을 반영한 수익률과 체결 사이의 공백을 함께 비교하세요.
+      </p>
       <div className="mode-form">
         <label>
           운용 원금 (원)
@@ -79,9 +80,10 @@ export function KrEtfPanel() {
       {result && (
         <div className="table-wrap">
           <p>
-            {result.from} ~ {result.to} · 원금 {result.budget.toLocaleString()}원 · 편도 비용 {pct(result.cost)} ·
-            KIS 분배금에서 15.4% 공제 · 현금 이자 제외
+            {result.from} ~ {result.to} · 원금 {result.budget.toLocaleString()}원 · 편도 비용 {pct(result.cost)}{' '}
+            · KIS 분배금에서 15.4% 공제 · 현금 이자 제외
           </p>
+          <p>비교 기준 · KODEX 200TR 단순 보유 {pct(result.rules.find((r) => r.rule === 'hold').returnRate)}</p>
           <table>
             <thead>
               <tr>
@@ -94,27 +96,29 @@ export function KrEtfPanel() {
               </tr>
             </thead>
             <tbody>
-              {result.rules.map((r) => (
-                <tr key={r.rule}>
-                  <td>{ruleNames[r.rule]}</td>
-                  <td>{pct(r.returnRate)}</td>
-                  <td>{pct(r.maxDrawdown)}</td>
-                  <td>
-                    {r.buys} / {r.sells}
-                  </td>
-                  <td>
-                    {r.p90Idle} / {r.maxIdle}일
-                  </td>
-                  <td>
-                    {targetNames[r.target] || '현금'} {r.weight > 0 && pct(r.weight)}
-                  </td>
-                </tr>
-              ))}
+              {result.rules
+                .filter((r) => r.rule !== 'hold')
+                .map((r) => (
+                  <tr key={r.rule}>
+                    <td>{ruleNames[r.rule]}</td>
+                    <td>{pct(r.returnRate)}</td>
+                    <td>{pct(r.maxDrawdown)}</td>
+                    <td>
+                      {r.buys} / {r.sells}
+                    </td>
+                    <td>
+                      {r.p90Idle} / {r.maxIdle}일
+                    </td>
+                    <td>
+                      {targetNames[r.target] || '현금'} {r.weight > 0 && pct(r.weight)}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
           <p className="helper">
-            모의 체결은 신호 확정 뒤 첫 거래일 시가로 계산합니다. 거래 공백에는 시작·종료 구간을 포함합니다. 월간
-            상대강도는 KODEX 200TR과 KODEX 코스닥150의 252거래일 수익률을 비교합니다.
+            모의 체결은 신호 확정 뒤 첫 거래일 시가로 계산합니다. 거래 공백에는 시작·종료 구간을 포함합니다.
+            월간 상대강도는 KODEX 200TR과 KODEX 코스닥150의 252거래일 수익률을 비교합니다.
           </p>
         </div>
       )}
@@ -122,19 +126,26 @@ export function KrEtfPanel() {
       <label>
         운용 방식{' '}
         <select disabled={busy || plan?.enabled} value={rule} onChange={(e) => setRule(e.target.value)}>
-          <option value="coreTrend">지수 50% + 일간 추세</option>
+          <option value="" disabled>
+            운용 방식 선택
+          </option>
+          {plan?.enabled && plan.rule === 'coreTrend' && (
+            <option value="coreTrend">지수 50% + 일간 추세 (기존 설정)</option>
+          )}
           <option value="dualTrend">일간 복합 추세</option>
           <option value="weeklyMomentum">주간 모멘텀</option>
         </select>
       </label>
-      <p>
-        {rule === 'weeklyMomentum'
-          ? '매주 직전 주의 마지막 종가가 5거래일 전보다 높으면 ETF를 보유하고, 그 이하면 현금을 보유합니다.'
-          : '매 거래일 전일 종가를 200일 평균과 5거래일 전 종가에 각각 비교합니다. ' +
-            (rule === 'coreTrend'
-              ? '기본 ETF 비중 50%에 충족한 조건 하나당 25%씩 더합니다.'
-              : '충족한 조건 하나당 ETF 비중을 50%로 잡습니다.')}
-      </p>
+      {rule && (
+        <p>
+          {rule === 'weeklyMomentum'
+            ? '매주 직전 주의 마지막 종가가 5거래일 전보다 높으면 ETF를 보유하고, 그 이하면 현금을 보유합니다.'
+            : '매 거래일 전일 종가를 200일 평균과 5거래일 전 종가에 각각 비교합니다. ' +
+              (rule === 'coreTrend'
+                ? '기본 ETF 비중 50%에 충족한 조건 하나당 25%씩 더합니다.'
+                : '충족한 조건 하나당 ETF 비중을 50%로 잡습니다.')}
+        </p>
+      )}
       <p>
         목표와 보유 수량의 차이만 최우선 매도호가로 매수하거나 시장가로 매도합니다. 실행 중에는 기존 국내 랭킹의
         신규 매수를 보류합니다. ETF를 중지하면 보유분은 계좌에 남습니다.
@@ -147,14 +158,20 @@ export function KrEtfPanel() {
           </p>
           {plan.lastCheck && (
             <p className="helper">
-              최근 평가 {new Date(plan.lastCheck).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · 최근 체결{' '}
-              {plan.lastFill || '기록 없음'}
+              최근 평가 {new Date(plan.lastCheck).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · 최근
+              체결 {plan.lastFill || '기록 없음'}
             </p>
           )}
           <button
             type="button"
-            disabled={busy}
-            onClick={() => run(async () => setPlan(await setKrEtfPlan({ enabled: !plan.enabled, budget, rule })))}
+            disabled={busy || (!plan.enabled && !rule)}
+            onClick={() =>
+              run(async () => {
+                const updated = await setKrEtfPlan({ enabled: !plan.enabled, budget, rule });
+                setPlan(updated);
+                if (!updated.enabled && updated.rule === 'coreTrend') setRule('');
+              })
+            }
           >
             {plan.enabled ? 'ETF 실주문 중지' : '이 원금으로 ETF 실주문 시작'}
           </button>

@@ -89,7 +89,7 @@ export function overview(userId) {
   return {
     reviews,
     lastFill,
-    rule: plan?.rule ?? 'coreTrend',
+    rule: plan?.rule ?? null,
     enabled: Boolean(plan?.enabled),
     budget: plan?.budget ?? 100000,
     lastCheck: plan?.last_check ?? null,
@@ -108,8 +108,8 @@ export async function configure(userId, input) {
   }
   if (input?.enabled !== true) throw badRequest('실행 설정을 확인하세요.');
   const budget = readBudget(input.budget);
-  const rule = input.rule ?? 'coreTrend';
-  if (!['dualTrend', 'weeklyMomentum', 'coreTrend'].includes(rule)) throw badRequest('지원하는 ETF 운용 방식을 선택하세요.');
+  const rule = input.rule;
+  if (!['dualTrend', 'weeklyMomentum'].includes(rule)) throw badRequest('새로 운용할 ETF 방식을 선택하세요.');
   if (!getSettings(userId).liveOrderEnabled || env.enableLiveOrder !== 'true')
     throw badRequest('계좌의 실주문 설정을 먼저 켜세요.');
   const hash = accountHash(await new KisTradingService(userId).requireAccountContext());

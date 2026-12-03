@@ -35,6 +35,15 @@ test('월중 종가가 급등해도 그 달의 신호나 수량을 미리 바꾸
 });
 
 const context = { baseUrl: 'test', accountNumber: 'fixture', accountProductCode: '01' };
+test('새 ETF 운용은 방식 미선택으로 시작하며 지수 상시 편입을 암묵적으로 켜지 않는다', async () => {
+  const { id } = createUser(db);
+  assert.equal(overview(id).rule, null);
+  for (const rule of [undefined, 'hold', 'coreTrend']) {
+    await assert.rejects(configure(id, { enabled: true, budget: 100000, rule }), /운용할 ETF 방식/);
+  }
+  assert.equal(overview(id).enabled, false);
+});
+
 function setup(rule = 'dualTrend') {
   const { id } = createUser(db);
   const hash = createHash('sha256')
