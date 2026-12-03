@@ -7,6 +7,7 @@ import { getValidAccessToken } from './kisTokenManager.js';
 import { resolveBigBuyPremiumRate } from './buyAlgorithm.js';
 import * as kisCredentialService from './kisCredentialService.js';
 import * as krRankService from './krRankService.js';
+import { overview as getKrEtfOverview } from './krEtfService.js';
 import * as usRankService from './usRankService.js';
 
 const LOCK_KEY = 'evaluate';
@@ -484,7 +485,19 @@ export async function getDashboard(userId, { refreshPeriodReturns = false } = {}
   const laorRecentPositions = repo.latestPositionSnapshots(userId, 20);
   const krRecent = collectRankRecent(userId, krOverview.strategies, krRankService);
   const usRecent = collectRankRecent(userId, usOverview.strategies, usRankService);
+  const etf = getKrEtfOverview(userId);
+  const etfOrder = etf.orders[0];
+  const etfPlan = etf.rule ? [{
+    id: userId, market: 'KR', currency: 'KRW', symbol: '278530',
+    status: etf.enabled ? 'RUNNING' : 'STOPPED', lastEvaluatedAt: etf.lastCheck,
+    lastErrorMessage: etfOrder?.status === 'UNKNOWN' ? etfOrder.note || '주문 결과를 확인 중입니다.' : null
+  }] : [];
+  const etfReview = etf.reviews[0];
   const strategyGroups = [
+    buildStrategyGroup('kr-etf', '국내 지수 ETF', etfPlan,
+      etfReview && { decision: 'REVIEW', reason: etfReview.note, createdAt: etfReview.checked_at },
+      etfOrder && { symbol: '278530', currency: 'KRW', side: etfOrder.side, status: etfOrder.status,
+        quantity: etfOrder.quantity, createdAt: etfOrder.trade_date }),
     buildStrategyGroup('laor', '라오어 무한매수법', laorStrategies, laorRecentDecisions[0], laorRecentOrders[0]),
     buildStrategyGroup('kr-rank', '한국 국장 상승률 랭킹', krOverview.strategies, krRecent.decision, krRecent.order),
     buildStrategyGroup('us-rank', '미국장 상승률 랭킹', usOverview.strategies, usRecent.decision, usRecent.order)

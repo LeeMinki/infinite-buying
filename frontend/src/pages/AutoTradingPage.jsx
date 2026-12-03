@@ -21,6 +21,7 @@ import { LoadMoreFooter } from '../components/LoadMoreFooter.jsx';
 import { StockSearchField } from '../components/StockSearchField.jsx';
 import { StrategyPeriodReturns } from '../components/StrategyPeriodReturns.jsx';
 import { usePagedList } from '../hooks/usePagedList.js';
+import { KrEtfPanel } from './KrEtfPanel.jsx';
 import { KrRankAutoTradingPanel } from './KrRankAutoTradingPanel.jsx';
 import { UsRankAutoTradingPanel } from './UsRankAutoTradingPanel.jsx';
 
@@ -232,7 +233,7 @@ export function AutoTradingPage({ onBack, initialStrategy }) {
       <header className="page-header">
         <div>
           <h1>자동매매</h1>
-          <p>선택한 종목의 가격과 계좌 상태를 주기적으로 확인하고, 설정에 따라 기록 모드 또는 실주문 모드로 처리합니다.</p>
+          <p>국내 랭킹의 진입·청산, 국내 ETF의 비중 조절, 미국 랭킹과 라오어 전략을 관리합니다.</p>
         </div>
         <button type="button" className="ghost" onClick={onBack}>돌아가기</button>
       </header>
@@ -243,8 +244,8 @@ export function AutoTradingPage({ onBack, initialStrategy }) {
           <h2>{settings?.liveOrderEnabled ? '실주문 모드' : '기록 모드'}</h2>
           <p>
             {settings?.liveOrderEnabled
-              ? '실제 주문 전 미체결 주문이 없는지, 같은 주문이 중복되지 않는지, 주문 수량이 0보다 큰지, 매수가능금액·보유 수량이 충분한지 확인합니다. 모두 통과한 주문만 KIS로 전송합니다.'
-              : '자동매매는 계속 평가하지만 주문은 전송하지 않습니다. 현재가, 잔고, 매수가능금액을 확인하고 판단 로그와 모의 주문 기록만 남깁니다.'}
+              ? '실행 중인 전략이 계좌와 미체결 주문을 확인한 뒤 주문합니다. 국내 ETF는 운용 방식과 원금을 선택하고 별도로 시작해야 합니다.'
+              : '신규 실매수가 꺼져 있습니다. 기존 랭킹 실보유분의 방어 매도와 미확정 주문 확인은 계속될 수 있습니다. 국내 ETF는 새 주문을 중지합니다.'}
           </p>
         </div>
         <button
@@ -267,6 +268,10 @@ export function AutoTradingPage({ onBack, initialStrategy }) {
         >
           한국 국장 상승률 랭킹 전략
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'etf'}
+          className={`strategy-type-tab ${tab === 'etf' ? 'active' : ''}`} onClick={() => setTab('etf')}>
+          국내 지수 ETF
+        </button>
         <button
           type="button"
           role="tab"
@@ -287,6 +292,7 @@ export function AutoTradingPage({ onBack, initialStrategy }) {
         </button>
       </nav>
 
+      {tab === 'etf' && <KrEtfPanel />}
       {tab === 'kr-rank' && (
         <KrRankAutoTradingPanel
           liveOrderEnabled={settings?.liveOrderEnabled}

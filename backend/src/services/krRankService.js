@@ -1,3 +1,4 @@
+import { hasUnfilledTargetHistory } from './krTargetHistory.js';
 import * as repo from '../repositories/krRankRepository.js';
 import * as autoTradingRepo from '../repositories/autoTradingRepository.js';
 import { env } from '../config/env.js';
@@ -251,6 +252,10 @@ async function evaluateUnlocked(userId, strategy, evaluationSource) {
   // 체결 동기화와 청산 평가를 계속해야 포지션이 방치되지 않는다. 이미 시작한 BUY 역시
   // 신규 진입 잠금보다 먼저 끝까지 reconcile한다.
   if (!strategy.holdingSymbol && !pendingBuyStarted) {
+    if (liveOrderEnabled && repo.etfPlanEnabled(userId)) {
+      return saveSkip(userId, strategy, '국내 ETF 운용 중이라 랭킹 신규 진입을 보류합니다.', evaluationSource,
+        { noLog: evaluationSource === 'SCHEDULED' });
+    }
     const riskBlocked = applyDailyLossRiskGate(userId, strategy, { liveOrderEnabled, evaluationSource });
     if (riskBlocked) return riskBlocked;
   }
@@ -669,8 +674,15 @@ async function evaluateSellPath(userId, strategy, { trading, liveOrderEnabled, e
     });
   }
 
-  // SELL — 전량 매도.
-  if (activeTargetOrder) {
+  // 남아 있는 방어 매도 주문의 거래일이 달라져도 새 키로 중복 매도하지 않는다.
+  if (activeSellOrder?.liveOrderEnabled && activeSellOrder.sellReason !== 'TARGET') {
+    return saveDecision(userId, strategy, { decision: 'SKIP', entryWindow, selectedSymbol: symbol,
+      currentPrice, averagePrice, holdingQuantity, liveOrderEnabled, evaluationSource, orderId: activeSellOrder.id,
+      reason: '기존 방어 매도의 체결·종료 확인 대기 중입니다.' });
+  }
+  // 과거 미확정 TARGET은 가격이 회복된 경우에도 취소·체결 대사를 거쳐야 한다.
+  const oldUnknownTarget = activeTargetOrder?.status === 'UNKNOWN' && sqliteKstOrderDay(activeTargetOrder) < compactDateInKst(new Date());
+  if (activeTargetOrder && !oldUnknownTarget) {
     if (sell.sellReason === 'TARGET') {
       if (!activeTargetOrder.liveOrderEnabled || activeTargetOrder.status === 'DECIDED' || activeTargetOrder.status === 'DRY_RUN') {
         const filled = repo.updateOrder(userId, activeTargetOrder.id, {
@@ -742,7 +754,7 @@ async function evaluateSellPath(userId, strategy, { trading, liveOrderEnabled, e
   // 멱등성·실패 한도·미체결 조회를 포함한 모든 사전 안전 검사가 통과한 뒤에만
   // 기존 TARGET을 취소한다. 검사 실패 후 TARGET마저 사라져 포지션이 무방비가 되는 경우를 막는다.
   if (activeTargetOrder) {
-    const cancelResult = await cancelKrOrderAndConfirm(userId, trading, activeTargetOrder);
+    const cancelResult = await resolveKrTargetBeforeExit(userId, trading, activeTargetOrder, positionBuyOrder, allOpenOrders);
     if (!cancelResult.ok) {
       return saveDecision(userId, strategy, {
         decision: 'SKIP', entryWindow, sellReason: sell.sellReason,
@@ -1374,6 +1386,9 @@ async function evaluateEntryPath(userId, strategy, {
     });
   }
 
+  if (liveOrderEnabled && repo.etfPlanEnabled(userId)) {
+    return saveSkip(userId, strategy, '국내 ETF 운용 중이라 랭킹 신규 진입을 보류합니다.', evaluationSource);
+  }
   // 시장가 대신 현재가보다 약간 위의 지정가로 매수한다(추격 슬리피지 방지). 정상 호가에서는 즉시
   // 체결되고, 순간 급등으로 호가가 갭하면 캡 위로는 체결되지 않아 꼭대기를 잡지 않는다.
   // 수량은 상한가(marginPrice) 기준으로 잡혀 있어 캡 지정가로도 매수가능금액을 넘지 않는다.
@@ -1692,7 +1707,14 @@ async function placeOrder(userId, trading, baseOrder, { liveOrderEnabled, decisi
   try {
     const result = await limitedKisCall(userId, `kr-place-order:${baseOrder.side}:${baseOrder.symbol}`, () => (
       baseOrder.side === 'BUY'
-        ? trading.placeBuyOrder({ ...orderInput })
+        ? trading.placeBuyOrder({
+          ...orderInput,
+          beforeSubmit() {
+            if (!resolveLiveOrderEnabled(userId) || repo.etfPlanEnabled(userId)) {
+              throw Object.assign(new Error('실주문 설정이 바뀌어 랭킹 신규 매수를 중단했습니다.'), { orderOutcome: 'REJECTED' });
+            }
+          }
+        })
         : trading.placeSellOrder({ ...orderInput })
     ));
     const created = repo.updateOrder(userId, requested.id, {
@@ -1840,6 +1862,47 @@ function getKrManagedRemainingQuantity(buyOrder, entryId = null) {
   const resolvedEntryId = entryId ?? buyOrder?.entryId ?? null;
   const sold = repo.getLiveFilledSellQuantityForEntry(resolvedEntryId);
   return Math.max(0, bought - sold);
+}
+
+async function resolveKrTargetBeforeExit(userId, trading, target, buy, openOrders) {
+  if (!target.liveOrderEnabled) return cancelKrOrderAndConfirm(userId, trading, target);
+  const listed = openOrders?.find(row => row.orderNo === target.kisOrderNo && row.symbol === target.symbol);
+  const targetDay = sqliteKstOrderDay(target);
+  const today = compactDateInKst(new Date());
+  if (listed && targetDay === today && listed.side === 'SELL' && listed.cancelableQuantity > 0) {
+    return cancelKrOrderAndConfirm(userId, trading, { ...target, remainingQuantity: listed.cancelableQuantity });
+  }
+  const wait = { ok: false, reason: '현재 취소가능수량과 과거 주문 이력을 확인 중입니다.' };
+  if (!Array.isArray(openOrders) || !target.kisOrderNo || !targetDay || targetDay > today) return wait;
+  // 당일 주문번호는 재사용될 수 있으므로 과거 목표가 번호로 오늘의 주문을 취소하지 않는다.
+  if (targetDay === today) {
+    const refreshed = await tryRefreshKrOrderState(userId, trading, target);
+    if (['CANCELED', 'REJECTED'].includes(refreshed?.status)) return { ok: true, order: refreshed };
+    return wait;
+  }
+  if (openOrders.length || !target.entryId || target.entryId !== buy?.entryId || !buy.liveOrderEnabled
+    || buy.status !== 'FILLED' || sqliteKstOrderDay(buy) !== targetDay || buy.filledQuantity !== target.quantity
+    || !buy.averageFilledPrice || Number(target.filledQuantity) > 0) return wait;
+  try {
+    const history = await trading.getOrderHistory(target.symbol, {
+      market: 'KR', exchange: 'ALL', startDate: targetDay, endDate: today
+    });
+    if (!hasUnfilledTargetHistory(history, buy, target, targetDay)) return wait;
+    const { held, sellable } = await trading.getDomesticSellableQuantity(target.symbol);
+    if (held !== target.quantity || sellable !== held) return wait;
+    const evidence = { targetDay, checkedAt: new Date().toISOString(), exchange: 'ALL',
+      historyRows: history.length, openOrders: 0, held, sellable, brokerStatus: 'UNKNOWN' };
+    if (!repo.closeUnfilledTarget(userId, target, evidence)) return wait;
+    return { ok: true, order: repo.getOrder(userId, target.id) };
+  } catch {
+    return { ok: false, reason: 'KIS 이력·매도가능수량 조회를 완료하지 못했습니다.' };
+  }
+}
+
+function sqliteKstOrderDay(order) {
+  const raw = String(order?.createdAt || '');
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(' ', 'T') + 'Z' : raw);
+  return Number.isFinite(date.getTime()) ? compactDateInKst(date) : null;
 }
 
 async function cancelKrOrderAndConfirm(userId, trading, order) {

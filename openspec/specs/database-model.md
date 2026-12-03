@@ -60,6 +60,10 @@ SQLite (`better-sqlite3`). `npm run migrate`는 먼저 `backend/src/db/schema.sq
 - `us_rank_decision_logs` — 매 평가의 결정, 선택 종목, 현재가, 보유 수량, 매수가능금액, 예상 주문, 랭킹 스냅샷, 평가 출처, order_id, 사유.
 - `us_rank_locks` — `(strategy_id, lock_key) UNIQUE`. 동시 평가 방지.
 
+## 국내 ETF와 한국 랭킹 주문 대사 (0039~0040)
+
+`kr_etf_plans`는 사용자별 계좌 식별 해시·운용 원금·방식을, `kr_etf_orders`는 사용자·거래일별 주문 의도와 실제 체결량을, `kr_etf_daily_reviews`는 평가 사유를 저장한다. `kr_rank_orders.inactive_evidence`는 과거 목표가의 미체결 종료 근거를 보관한다.
+
 ## 인덱스 요약
 
 각 도메인 테이블의 `(user_id, ...)` 시작 복합 인덱스가 정의되어 있다 (예: `idx_auto_trading_strategies_user_status`, `idx_backtest_runs_user_symbol`). 상세는 각 마이그레이션 SQL 참고.

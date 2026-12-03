@@ -189,3 +189,7 @@ function normalizeMarket(value, symbol) {
   if (market === 'US') return 'US';
   return /^\d{6}$/.test(String(symbol || '')) ? 'KR' : 'US';
 }
+
+export const getKrEtfPlan = () => request('/api/kr-etf');
+export const setKrEtfPlan = payload => request('/api/kr-etf', { method: 'PUT', body: JSON.stringify(payload) });
+export const compareKrEtfs = payload => request('/api/kr-etf/compare', { method: 'POST', body: JSON.stringify(payload) });

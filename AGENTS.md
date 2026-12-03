@@ -4,7 +4,7 @@
 
 ## 한 줄 요약
 
-KIS Open API로 주식 전략을 백테스트하고 실제 자동매매까지 실행하는 사용자별 웹앱. **실제 돈이 오가는 라이브 매매 시스템**이므로 안전망과 사용자 자원 격리를 절대 깨지 않는다.
+KIS 기반 국내 랭킹·지수 ETF와 미국 랭킹을 운용하고 라오어 일봉 백테스트를 제공하는 사용자별 웹앱. **실제 돈이 오가는 라이브 매매 시스템**이므로 안전망과 사용자 자원 격리를 절대 깨지 않는다.
 
 ## 기술 스택
 
@@ -33,15 +33,18 @@ KIS/        KIS Open API 공식 엑셀 문서 (REST 구현의 1차 기준)
 - `infra/operations/ensure-oci-a1-region-envs.sh`, `try-create-oci-a1-all-regions.sh`, `try-create-oci-a1.sh`는 A1 capacity 확보용 재시도 스크립트였으며 현재는 비활성 보존 파일이다.
 - OCI resource env, Telegram token, API key, retry env 같은 실행 값은 git에 커밋하지 않는다.
 
-## 자동매매 전략 3종 (서로 독립)
+## 자동매매 전략
+
+국내 ETF에서 신규 선택 가능한 방식은 일간 복합 추세와 주간 모멘텀이다. 사용자가 원금과 방식을 선택해야 실운용을 시작한다. 단순 보유는 비교 기준이며 개별주 신규 후보 5개는 연구 단계다. [구간별 검증](docs/kr-stock-regimes-2026.md)
 
 | 전략 | 식별자 | 테이블 접두사 | 엔진/서비스 |
 | --- | --- | --- | --- |
 | 라오어 무한매수법 | `LAOR_INFINITE_V2` | `auto_trading_*` | `autoTradingStrategyEngine.js` / `autoTradingService.js` |
 | 한국 국장 상승률 랭킹 | `KR_RANK_MOMENTUM` | `kr_rank_*` | `krRankStrategyEngine.js` / `krRankService.js` |
 | 미국장 상승률 랭킹 | `US_RANK_MOMENTUM` | `us_rank_*` | `usRankStrategyEngine.js` / `usRankService.js` |
+| 국내 지수 ETF | `/api/kr-etf` | `kr_etf_*` | `krEtfComparison.js` / `krEtfService.js` |
 
-각 전략은 라우트·프론트 패널·스케줄러 타이머가 분리되어 있고, 실주문 실행 설정과 KIS 연동만 공유한다. 스케줄러 주기: 라오어 10분, 한국·미국 랭킹 30초.
+각 전략은 별도 라우트·프론트 패널·스케줄러 타이머를 사용한다. 라오어는 10분, 한국·미국 랭킹은 30초, 국내 ETF는 장중 1분마다 평가한다. 사용자가 국내 ETF를 켜면 같은 사용자의 기존 국내 랭킹 신규 실매수를 보류한다.
 
 ## 명령
 
@@ -61,7 +64,7 @@ npm run dev      # backend + frontend dev 서버 동시 실행
 - Pull request 설명은 **한국어**로 작성.
 - 줄바꿈은 항상 LF(Linux). Windows CRLF 금지.
 - **KIS 연동은 `KIS/`의 로컬 엑셀 문서를 1차 기준으로 확인**한다. TR 코드·필수 파라미터·응답 필드를 추측하지 말 것. 현재 기준 파일: `KIS/한국투자증권_오픈API_전체문서_20260512_030000.xlsx`.
-- **실주문 안전 원칙**: 실주문은 기본 비활성. 사용자별 `liveOrderEnabled=true`가 있고 미체결·중복·매수가능금액·보유 수량 안전 검사를 통과해야만 KIS 주문 API를 호출한다. App Secret·access token·계좌번호 원문을 frontend로 반환하거나 로그에 남기지 않는다. 예약주문 API는 구현하지 않으며 `ENABLE_RESERVED_ORDER=false`를 유지한다.
+- **실주문 안전 원칙**: 신규 실매수는 기본 비활성이다. 전역·사용자 설정과 미체결·중복·매수가능금액 검사를 적용한다. 기존 랭킹 실보유분은 사용자 설정이 꺼져도 체결 확인을 계속하고, 전역 실주문 허용 시 원매수 이력과 매도 가능 수량을 확인해 청산한다. App Secret·access token·계좌번호 원문을 frontend로 반환하거나 로그에 남기지 않는다. 예약주문 API는 구현하지 않으며 `ENABLE_RESERVED_ORDER=false`를 유지한다.
 - UI 한국어 문구는 자연스럽게 작성한다(AI가 쓴 듯한 도구적 설명 톤 회피).
 
 ## 주의할 함정

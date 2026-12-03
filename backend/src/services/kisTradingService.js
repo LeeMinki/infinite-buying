@@ -9,7 +9,8 @@ const CONTINUATION = Symbol('kisContinuation');
 const MAX_QUERY_PAGES = 100;
 
 export class KisTradingService {
-  constructor(userId) {
+  constructor(userId, accountContext = null) {
+    this.accountContext = accountContext;
     this.userId = userId;
     this.marketData = new KisMarketDataProvider(userId);
   }
@@ -139,6 +140,20 @@ export class KisTradingService {
     return found;
   }
 
+  async getDomesticSellableQuantity(symbol) {
+    const context = await this.requireAccountContext();
+    const data = await this.requestJson('/uapi/domestic-stock/v1/trading/inquire-psbl-sell', {
+      method: 'GET', trId: 'TTTC8408R', context,
+      query: { CANO: context.accountNumber, ACNT_PRDT_CD: context.accountProductCode, PDNO: symbol }
+    });
+    const row = data?.output;
+    if (String(data?.rt_cd) !== '0' || row?.pdno?.trim() !== symbol
+      || !/^\d+$/.test(String(row.cblc_qty).trim()) || !/^\d+$/.test(String(row.ord_psbl_qty).trim())) {
+      throw queryError('종목의 잔고·매도가능수량을 확인할 수 없습니다.');
+    }
+    return { held: Number(row.cblc_qty), sellable: Number(row.ord_psbl_qty) };
+  }
+
   async getDomesticBalance(context, symbol) {
     const data = await this.requestAllPages('/uapi/domestic-stock/v1/trading/inquire-balance', {
       method: 'GET',
@@ -237,6 +252,8 @@ export class KisTradingService {
       symbol,
       market: 'KR',
       currency: 'KRW',
+      nonCreditCash: num(row.nrcvb_buy_amt),
+      nonCreditQuantity: num(row.nrcvb_buy_qty),
       cashAvailable: num(row.nrcvb_buy_amt ?? row.ord_psbl_cash ?? row.max_buy_amt),
       buyableQuantity: num(row.nrcvb_buy_qty ?? row.ord_psbl_qty ?? row.max_buy_qty),
       source: 'KIS'
@@ -291,9 +308,15 @@ export class KisTradingService {
         CTX_AREA_NK100: ''
       }
     });
-    return pickArray(data.output || data.output1 || data)
-      .filter((row) => !symbol || String(row.pdno || '').trim() === symbol)
-      .map((row) => normalizeOrderRow(row, 'KR', 'KRW'));
+    const rows = Array.isArray(data.output1) ? data.output1 : data.output;
+    if (rows.some((row) => !String(row?.pdno ?? '').trim() || !String(row?.odno ?? row?.ODNO ?? '').trim())) {
+      throw queryError('국내 미체결 주문의 종목 또는 주문번호를 확인할 수 없습니다.');
+    }
+    return rows.filter((row) => !symbol || String(row.pdno).trim() === symbol)
+      .map((row) => ({
+        ...normalizeOrderRow(row, 'KR', 'KRW'),
+        cancelableQuantity: /^\d+$/.test(String(row.psbl_qty).trim()) ? Number(row.psbl_qty) : null
+      }));
   }
 
   async getOverseasOpenOrders(context, symbol, options = {}) {
@@ -413,6 +436,9 @@ export class KisTradingService {
         // 호가 조회 실패 시 단위를 모른다. 정수로만 보내고, 거절되면 재시도가 처리한다.
       }
       orderUnitPrice = String(snapPriceToTick(order.orderPrice, tick, { roundUp: order.side === 'BUY' }));
+      if (order.maxUnitPrice && Number(orderUnitPrice) > order.maxUnitPrice) {
+        throw Object.assign(new Error('호가 보정 가격이 주문 한도를 초과했습니다.'), { orderOutcome: 'REJECTED' });
+      }
     }
     const body = {
       CANO: context.accountNumber,
@@ -456,7 +482,8 @@ export class KisTradingService {
       method: 'POST',
       trId,
       context,
-      body
+      body,
+      beforeSubmit: order.beforeSubmit
     });
     const row = findOrderResponseRow(data);
     const orderNo = String(row?.ODNO ?? row?.odno ?? row?.order_no ?? '').trim();
@@ -479,7 +506,7 @@ export class KisTradingService {
   }
 
   async requireAccountContext() {
-    const context = await getAuthContext(this.userId);
+    const context = this.accountContext ?? await getAuthContext(this.userId);
     if (!context.accountNumber || !context.accountProductCode) {
       const error = new Error('KIS 계좌번호와 계좌 상품코드를 먼저 저장하세요.');
       error.status = 400;
@@ -553,11 +580,12 @@ export class KisTradingService {
     }
   }
 
-  async requestJsonOnce(path, { method, trId, context, query = null, body = null, trCont = '' }) {
+  async requestJsonOnce(path, { method, trId, context, query = null, body = null, trCont = '', beforeSubmit }) {
     const url = new URL(`${context.baseUrl}${path}`);
     if (query) {
       for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value ?? '');
     }
+    beforeSubmit?.();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), env.kisTimeoutMs);
     try {

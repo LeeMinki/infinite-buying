@@ -1,3 +1,4 @@
+import { orderStatusLabel } from '../orderStatusLabel.js';
 import React, { useEffect, useState } from 'react';
 import { getAutoTradingDashboard } from '../api/client.js';
 
@@ -124,7 +125,7 @@ export function DashboardPage({ user, onOpenKis, onOpenBacktest, onOpenAutoTradi
         <div className="panel-heading">
           <div>
             <h3>전략별 상태</h3>
-            <p>라오어, 한국 랭킹, 미국장 랭킹 전략의 최근 판단과 주문 상태입니다.</p>
+            <p>국내 ETF와 한·미 랭킹, 라오어의 실행 상태와 최근 주문을 확인합니다.</p>
           </div>
           <span className="heading-meta">{totalStrategies}개</span>
         </div>
@@ -140,7 +141,7 @@ export function DashboardPage({ user, onOpenKis, onOpenBacktest, onOpenAutoTradi
           <div className="panel-heading">
             <div>
               <h3>최근 주문/체결</h3>
-              <p>자동매매가 만든 최근 주문 상태입니다.</p>
+              <p>한·미 랭킹과 라오어의 최근 주문입니다. ETF 주문과 체결 내역은 자동매매의 국내 지수 ETF 탭에서 확인하세요.</p>
             </div>
           </div>
           <div className="compact-list">
@@ -260,7 +261,7 @@ function PeriodReturnsPanel({ periods }) {
       <div className="panel-heading">
         <div>
           <h3>기간별 수익률</h3>
-          <p>매도까지 짝지어진 실주문 손익입니다. 랭킹 전략은 KIS 실현 손익률 기준으로 계산하고, 실현 손익률이 아직 비어 있는 주문과 모의(실주문 OFF) 기록은 제외합니다. KRW·USD는 통화별로 따로 합산합니다.</p>
+          <p>한·미 랭킹과 라오어에서 매도까지 끝난 거래를 통화별로 집계합니다. 랭킹은 KIS가 확인한 실현손익 기준입니다.</p>
         </div>
       </div>
       <div className="period-return-grid">
@@ -403,16 +404,8 @@ function strategyStatusLabel(status) {
 }
 
 function decisionLabel(value) {
-  const labels = { BUY: '매수', SELL: '매도', HOLD: '보유', SKIP: '관망', ERROR: '오류' };
+  const labels = { REVIEW: '평가', BUY: '매수', SELL: '매도', HOLD: '보유', SKIP: '관망', ERROR: '오류' };
   return labels[value] || value || '-';
-}
-
-function orderStatusLabel(status) {
-  const labels = {
-    FILLED: '체결', ACCEPTED: '접수', SUBMITTED: '제출', PARTIAL: '부분체결',
-    CANCELLED: '취소', REJECTED: '거부', FAILED: '실패', PENDING: '대기'
-  };
-  return labels[status] || status || '-';
 }
 
 function formatDateTime(value) {

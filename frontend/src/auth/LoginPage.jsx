@@ -28,7 +28,7 @@ export function LoginPage({ onSwitch }) {
           <div className="brand-logo" aria-hidden="true">∞</div>
           <div className="brand-text">
             <h1>무한매수 해죠</h1>
-            <span>티끌모아 태산</span>
+            <span>국내 전략 검증 · KIS 자동매매</span>
           </div>
         </div>
         <label>

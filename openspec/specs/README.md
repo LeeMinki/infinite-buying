@@ -12,6 +12,7 @@
 
 | 영역 | 파일 |
 | --- | --- |
+| 국내 전략의 최근 검증 | [2026년 코스피와 개별주 매매](../../docs/kr-stock-regimes-2026.md) |
 | 제품 개요 | [product-overview.md](product-overview.md) |
 | 사용자 인증 | [user-authentication.md](user-authentication.md) |
 | KIS API 설정과 token 처리 | [kis-credentials-and-token.md](kis-credentials-and-token.md) |

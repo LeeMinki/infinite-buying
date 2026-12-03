@@ -13,6 +13,7 @@
 | `/api/orders` | `routes/ordersRoutes.js` |
 | `/api/backtests` | `routes/backtestRoutes.js` |
 | `/api/auto-trading` | `routes/autoTradingRoutes.js` |
+| `/api/kr-etf` | `routes/krEtfRoutes.js` |
 | `/api/kr-rank` | `routes/krRankRoutes.js` |
 | `/api/us-rank` | `routes/usRankRoutes.js` |
 | `/api/health` | `app.js` 내 인라인 |
@@ -98,6 +99,14 @@
 | GET | `/orders` | 전체 주문 |
 | GET | `/orders/:id` | 단일 주문 |
 | POST | `/orders/:id/refresh` | KIS 조회로 상태 갱신 |
+
+### 국내 지수 ETF (`/api/kr-etf`)
+
+| Method | Path | 설명 |
+| --- | --- | --- |
+| GET | `/` | 현재 사용자 운용 상태, 최근 평가·주문·체결 |
+| PUT | `/` | 원금·방식을 지정하여 시작하거나 `enabled:false`로 신규 주문 중지 |
+| POST | `/compare` | 기간·원금별 수익률, 낙폭, 거래 공백과 단순 보유 기준 비교 |
 
 ### 한국 랭킹 자동매매 (`/api/kr-rank`)
 

@@ -113,15 +113,9 @@ export function BacktestPage({ onBack, initialStrategy }) {
       </section>
 
       <section className="guide-panel">
-        <h3>랭킹 전략은 별도 시뮬레이션이 필요합니다</h3>
-        <p>
-          현재 백테스트는 라오어 무한매수법처럼 하루 단위 가격으로 계산할 수 있는 전략에 맞춰져 있습니다.
-          한국 국장 상승률 랭킹과 미국장 상승률 랭킹 전략은 특정 시각의 상승률 순위, 거래량, 장중 익절과 손절에 따라 움직이므로 일봉 종가만으로 정확히 되돌려 계산하기 어렵습니다.
-        </p>
-        <p className="helper">
-          충분한 과거 랭킹 스냅샷 없이 만든 결과는 정확한 백테스트가 아니라 근사 시뮬레이션으로 구분해야 합니다.
-          이번 화면에서는 랭킹 전략을 억지로 백테스트하지 않습니다.
-        </p>
+        <h3>국내 전략 성과 보기</h3>
+        <p>자동매매의 국내 지수 ETF 탭에서 올해 수익률·최대낙폭·무체결 기간을 비교할 수 있습니다. 국내 랭킹의 실제 체결 손익과 거래 복기는 한국 랭킹 탭에서 확인하세요.</p>
+        <p className="helper">개별주 연구는 당시 코스피 종목과 거래대금으로 후보를 복원하고, 이후 거래일의 가격과 비용으로 계산했습니다. <a href="https://github.com/LeeMinki/infinite-buying/blob/main/docs/kr-stock-regimes-2026.md" target="_blank" rel="noreferrer">2026년 검증 보고서</a></p>
       </section>
 
       <section className="panel section">
