@@ -54,7 +54,7 @@ export function KrEtfPanel() {
     <section className="panel section">
       <h3>국내 지수 ETF</h3>
       <p>
-        KODEX 200TR의 투자 비중을 조절합니다. 거래비용을 반영한 수익률과 체결 사이의 공백을 함께 비교하세요.
+        일간 복합 추세와 주간 모멘텀으로 KODEX 200TR의 보유 수량을 조절합니다. 먼저 올해 수익률, 최대낙폭, 무체결 기간을 비교하세요.
       </p>
       <div className="mode-form">
         <label>
@@ -87,7 +87,8 @@ export function KrEtfPanel() {
           <table>
             <thead>
               <tr>
-                <th>전략</th>
+                <th>비교 방식</th>
+                <th>신규 실운용</th>
                 <th>누적수익률</th>
                 <th>최대낙폭</th>
                 <th>매수 / 매도</th>
@@ -101,6 +102,7 @@ export function KrEtfPanel() {
                 .map((r) => (
                   <tr key={r.rule}>
                     <td>{ruleNames[r.rule]}</td>
+                    <td>{['dualTrend', 'weeklyMomentum'].includes(r.rule) ? '선택 가능' : '비교 전용'}</td>
                     <td>{pct(r.returnRate)}</td>
                     <td>{pct(r.maxDrawdown)}</td>
                     <td>
@@ -122,6 +124,11 @@ export function KrEtfPanel() {
           </p>
         </div>
       )}
+      <details>
+        <summary>2026년 국내 전략 검증 결과</summary>
+        <p>6월 22일~11월 25일 코스피는 종가 기준 48.46% 하락했습니다. 고점 다음 거래일에 10만 원으로 시작한 지수 50% 상시 편입 모형은 저점까지 35.27% 손실을 기록해 신규 운용 선택에서 제외했습니다.</p>
+        <p>12월 1일까지 검증한 개별주 매매 규칙 5개는 모두 연구용입니다. <a href="https://github.com/LeeMinki/infinite-buying/blob/main/docs/kr-stock-regimes-2026.md" target="_blank" rel="noreferrer">기간별 손익·거래비용·무체결 기간 보기</a></p>
+      </details>
       <h3>ETF 자동매매</h3>
       <label>
         운용 방식{' '}

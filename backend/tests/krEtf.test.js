@@ -83,6 +83,19 @@ function setup(rule = 'dualTrend') {
     });
   return { id, state, run };
 }
+test('대시보드는 사용자의 ETF 실행과 미확정 주문을 표시하고 다른 사용자와 분리한다', async () => {
+  const { getDashboard } = await import('../src/services/autoTradingService.js');
+  const { id, state, run } = setup();
+  state.timeout = true;
+  await run();
+  const dashboard = await getDashboard(id);
+  const group = dashboard.strategyGroups.find((entry) => entry.key === 'kr-etf');
+  assert.equal(group.runningCount, 1);
+  assert.equal(group.recentOrder.status, 'UNKNOWN');
+  assert.ok(group.recentIssue.reason);
+  const other = await getDashboard(createUser(db).id);
+  assert.equal(other.strategyGroups.find((entry) => entry.key === 'kr-etf').totalCount, 0);
+});
 test('지수 50% 기본 편입은 두 신호 중 하나만 충족하면 시가 기준 75%를 정수 수량으로 주문한다', async () => {
   const { id, state, run } = setup('coreTrend');
   state.weight = 0.5;
