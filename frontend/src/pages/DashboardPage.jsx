@@ -1,3 +1,4 @@
+import { orderStatusLabel } from '../orderStatusLabel.js';
 import React, { useEffect, useState } from 'react';
 import { getAutoTradingDashboard } from '../api/client.js';
 
@@ -405,14 +406,6 @@ function strategyStatusLabel(status) {
 function decisionLabel(value) {
   const labels = { REVIEW: '평가', BUY: '매수', SELL: '매도', HOLD: '보유', SKIP: '관망', ERROR: '오류' };
   return labels[value] || value || '-';
-}
-
-function orderStatusLabel(status) {
-  const labels = {
-    FILLED: '체결', ACCEPTED: '접수', SUBMITTED: '제출', PARTIAL: '부분체결',
-    INACTIVE: '미체결 종료', UNKNOWN: '체결 확인 중', CANCELLED: '취소', REJECTED: '거부', FAILED: '실패', PENDING: '대기'
-  };
-  return labels[status] || status || '-';
 }
 
 function formatDateTime(value) {

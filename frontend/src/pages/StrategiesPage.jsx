@@ -17,7 +17,7 @@ export function StrategiesPage({ activeView = 'dashboard', onOpenDashboard, onOp
       ]);
       if (!alive) return;
       const running = etf?.enabled || [...(kr?.strategies || []), ...(us?.strategies || []), ...(laor || [])].some((s) => s.status === 'RUNNING');
-      setStatus({ kisConnected: Boolean(kis?.configured), autoTradingRunning: running || (kr && us && etf && laor ? false : null) });
+      setStatus({ kisConnected: kis ? Boolean(kis.configured) : null, autoTradingRunning: running || (kr && us && etf && laor ? false : null) });
     })();
     return () => {
       alive = false;

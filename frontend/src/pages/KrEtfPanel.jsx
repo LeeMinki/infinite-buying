@@ -1,3 +1,4 @@
+import { orderStatusLabel } from '../orderStatusLabel.js';
 import React, { useEffect, useState } from 'react';
 import { compareKrEtfs, getKrEtfPlan, setKrEtfPlan } from '../api/client.js';
 
@@ -223,7 +224,7 @@ export function KrEtfPanel() {
                     </td>
                     <td>{o.average ? o.average.toLocaleString() + '원' : '—'}</td>
                     <td>
-                      {o.status}
+                      {orderStatusLabel(o.status)}
                       {o.note && ' · ' + o.note}
                     </td>
                   </tr>
